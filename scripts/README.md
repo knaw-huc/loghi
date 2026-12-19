@@ -12,6 +12,10 @@ This directory contains scripts to facilitate the use of the Loghi toolkit for H
 
 - [`inference-pipeline.sh`](inference-pipeline.sh): Aimed at executing the inference process, this script runs through the entire Loghi pipeline, including baseline detection, region detection, text line extraction, text prediction, merging results back into PageXML, recalculating reading order, detecting line language, and splitting text lines into words in the PageXML. Each of these steps can be enabled or disabled based on your requirements.
 
+- [`setup-macos.sh`](setup-macos.sh): Apple Silicon Macs only. Sets up the native Python environments for Laypa and Loghi HTR (with GPU support through tensorflow-metal) that the macOS scripts use. Run it once.
+
+- [`transcribe-macos.sh`](transcribe-macos.sh): Apple Silicon Macs only. Transcribes an image or a folder of images in one command, writing a `.txt` and a PageXML file per image. See the [Apple Silicon FAQ](../README.md#does-loghi-work-on-apple-silicon-m1m2m3) in the main README.
+
 ## Getting Started
 
 ### 1. Create Training Data
