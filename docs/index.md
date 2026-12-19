@@ -45,7 +45,7 @@ The modular approach allows users to also utilize other PageXML based frameworks
 
 ### Installation
 
-Loghi works best on Linux. Although it can run on Windows using WSL, it is not the recommended approach. macOS devices are currently not supported.
+Loghi works best on Linux. Although it can run on Windows using WSL, it is not the recommended approach. On Apple Silicon Macs Loghi runs natively, with the HTR step on the GPU; see [Does Loghi work on Apple Silicon (M1/M2/M3)?](#does-loghi-work-on-apple-silicon-m1m2m3).
 Begin by cloning the Loghi repository to access the toolkit and navigate into the directory:
 
 ```bash
@@ -278,7 +278,27 @@ Training models can be time-consuming, especially for complex tasks like Handwri
 
 ### Does Loghi work on Apple Silicon (M1/M2/M3)?
 
-Currently, Loghi does not support utilizing Apple Silicon's accelerated hardware capabilities. We understand the importance and potential of supporting this architecture and are actively exploring possibilities to make Loghi compatible with Apple Silicon in the future. For now, users with Apple Silicon devices can run Loghi using emulation or virtualization tools, though this might not leverage the full performance capabilities of the hardware. We appreciate your patience and interest, and we're committed to broadening our hardware support to include these devices.
+Yes. Docker on macOS cannot access the Apple GPU, so on a Mac Laypa and Loghi HTR run natively, with Loghi HTR using the GPU through [tensorflow-metal](https://developer.apple.com/metal/tensorflow-plugin/). Laypa runs on the CPU, and Loghi Tooling runs in Docker (on the CPU).
+
+**Setup (once).** Install Python 3.12 (`brew install python@3.12`) and Docker Desktop, then run
+
+```bash
+./scripts/setup-macos.sh
+```
+
+This creates `.venv-macos-htr` (from `loghi-htr/requirements-macos.txt`) and `.venv-macos-laypa`, checks that TensorFlow sees the Metal GPU, and creates `loghi-macos.env` from [`loghi-macos.env.example`](loghi-macos.env.example). Download a Laypa and a Loghi HTR model (see [Installation](#installation)) and fill in their paths in `loghi-macos.env`.
+
+**Transcribing.** Transcribe an image, or a folder of images, with a single command:
+
+```bash
+./scripts/transcribe-macos.sh ~/Downloads/scan.jpg
+```
+
+It writes `scan.txt` and `page/scan.xml` (PageXML) next to the image. Models and GPU can also be given per run, with `--laypa-model`, `--htr-model` and `--gpu` (`-1` for CPU), or as the environment variables `LAYPA_MODEL`, `HTR_MODEL` and `GPU`; see `./scripts/transcribe-macos.sh --help`. `scripts/inference-pipeline.sh` also detects macOS and runs its HTR step natively.
+
+**Limitations.** A folder is processed non-recursively and as one batch: images are not skipped when they were transcribed before, and if one step fails, no output is written for the batch. The Loghi Tooling images are built for x86 and run under emulation. Training Loghi HTR on the Metal GPU works, except with the random vertical crop augmentation (`tf.image.stateless_random_crop` fails on tensorflow-metal); leave that augmentation out or train with `--gpu -1`.
+
+**Testing.** `./tests/test-transcribe-macos.sh <scan.jpg>` checks the setup end to end, on the GPU and the CPU. This was tested on an M4 Pro with TensorFlow 2.19.1, tensorflow-metal 1.2.0 and PyTorch 2.9.1.
 
 ### How can I cite this software?
 

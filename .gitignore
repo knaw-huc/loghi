@@ -104,6 +104,8 @@ celerybeat.pid
 # Environments
 .env
 .venv
+.venv-macos-*/
+loghi-macos.env
 env/
 venv/
 ENV/

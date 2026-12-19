@@ -50,6 +50,13 @@ BEAMWIDTH=1
 # Used gpu ids, set to "-1" to use CPU, "0" for first, "1" for second, etc
 GPU=0
 
+# macOS (Apple Silicon) only: Docker cannot use the Apple GPU, so on macOS the
+# HTR step runs natively with tensorflow-metal instead of in Docker. Point this
+# at the loghi-htr checkout and the python of the environment created by
+# scripts/setup-macos.sh. The other steps still run in Docker (on CPU).
+MACOSHTRDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/loghi-htr"
+MACOSHTRPYTHON="$MACOSHTRDIR/../.venv-macos-htr/bin/python"
+
 # Use 2013 PageXML namespace, set to 1 to enable, 0 otherwise
 USE2013NAMESPACE=1
 
@@ -77,15 +84,29 @@ DOCKERLOGHITOOLING=loghi/docker.loghi-tooling:$VERSION
 DOCKERLAYPA=loghi/docker.laypa:$VERSION
 DOCKERLOGHIHTR=loghi/docker.htr:$VERSION
 
+MACOS=0
+if [[ "$(uname -s)" == "Darwin" ]]; then
+    MACOS=1
+fi
+
 DOCKERGPUPARAMS=""
-if [[ $GPU -gt -1 ]]; then
+if [[ $MACOS -eq 1 ]]; then
+    # Docker on macOS has no GPU passthrough; only the native HTR step uses the GPU
+    echo "Running on macOS: Docker steps use CPU, HTR runs natively (GPU ${GPU} via tensorflow-metal)"
+elif [[ $GPU -gt -1 ]]; then
     DOCKERGPUPARAMS="--gpus device=${GPU}"
     echo "Using GPU ${GPU}"
 fi
 
+if [[ $MACOS -eq 1 && $HTRLOGHI -eq 1 && ( ! -x "$MACOSHTRPYTHON" || ! -f "$MACOSHTRDIR"/src/main.py ) ]]; then
+    echo "Error: native Loghi HTR environment not found at $MACOSHTRPYTHON"
+    echo "Run scripts/setup-macos.sh first, or set MACOSHTRPYTHON in this script."
+    exit 1
+fi
+
 IMAGES_PATH=`realpath "$1"`
 
-tmpdir=$(mktemp -d --tmpdir="$IMAGES_PATH" tmp.loghi-inference-XXXXXX)
+tmpdir=$(mktemp -d "$IMAGES_PATH"/tmp.loghi-inference-XXXXXX)
 echo "Temporary directory created at: $tmpdir"
 
 mkdir -p "$tmpdir"/imagesnippets/
@@ -203,6 +224,16 @@ if [[ $HTRLOGHI -eq 1 ]]; then
     echo "Running HTR"
     LOGHIDIR="$(dirname "${HTRLOGHIMODEL}")"
 
+    if [[ $MACOS -eq 1 ]]; then
+    (cd "$MACOSHTRDIR"/src && TF_USE_LEGACY_KERAS=0 "$MACOSHTRPYTHON" main.py \
+            --model "$HTRLOGHIMODEL" \
+            --batch_size 64 \
+            --inference_list "$tmpdir"/lines.txt \
+            --results_file "$tmpdir"/results.txt \
+            --gpu $GPU \
+            --output "$tmpdir"/output/ \
+            --beam_width $BEAMWIDTH) | tee -a "$tmpdir"/log.txt
+    else
     echo docker run $DOCKERGPUPARAMS -u $(id -u "${USER}"):$(id -g "${USER}") --rm -m 32000m --shm-size 10240m -ti \
         -v "$tmpdir":"$tmpdir" \
         -v "$LOGHIDIR":"$LOGHIDIR" \
@@ -229,6 +260,7 @@ if [[ $HTRLOGHI -eq 1 ]]; then
             --gpu $GPU \
             --output \"$tmpdir\"/output/ \
             --beam_width $BEAMWIDTH " | tee -a "$tmpdir"/log.txt
+    fi
 
     # Check if failed
     status=$?
